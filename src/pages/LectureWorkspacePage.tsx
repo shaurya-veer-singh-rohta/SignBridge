@@ -105,6 +105,8 @@ export function LectureWorkspacePage({ lectureId, onNavigate }: LectureWorkspace
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [localVideoOverrideUrl, setLocalVideoOverrideUrl] = useState<string | null>(null);
+  const [videoLoadFailed, setVideoLoadFailed] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -445,20 +447,44 @@ export function LectureWorkspacePage({ lectureId, onNavigate }: LectureWorkspace
             <div className="relative bg-slate-950 aspect-video flex items-center justify-center">
               <video
                 ref={videoRef}
-                src={api.getVideoUrl(lecture.id)}
+                src={localVideoOverrideUrl ?? api.getVideoUrl(lecture.id)}
                 preload="metadata"
                 onClick={togglePlay}
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
                 onEnded={() => setIsPlaying(false)}
+                onError={() => setVideoLoadFailed(true)}
                 onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
                 onLoadedMetadata={(e) => {
+                  setVideoLoadFailed(false);
                   if (Number.isFinite(e.currentTarget.duration)) {
                     setDuration(e.currentTarget.duration);
                   }
                 }}
                 className="w-full h-full object-contain cursor-pointer"
               />
+              {videoLoadFailed && !localVideoOverrideUrl && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#08090C]/90 p-6 text-center">
+                  <p className="text-sm text-[#A1A1AA] max-w-md">
+                    Video stream is unavailable on static hosting. Select a local MP4 file to play it here.
+                  </p>
+                  <label className="sb-btn-primary px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer">
+                    Choose Local MP4
+                    <input
+                      type="file"
+                      accept="video/mp4,video/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setLocalVideoOverrideUrl(URL.createObjectURL(file));
+                          setVideoLoadFailed(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* Custom Accessible Video Control Bar */}
