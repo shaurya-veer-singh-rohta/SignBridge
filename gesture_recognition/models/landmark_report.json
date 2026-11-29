@@ -1,0 +1,8 @@
+{
+  "architecture": "MediaPipe 21-Landmark 108-dim Ensemble (csv_ISL + dataset_ISL)",
+  "train_landmarks_raw": 5103,
+  "augmented_train_samples": 25515,
+  "test_landmarks_pure_csv": 191,
+  "test_accuracy": 0.7853,
+  "training_seconds": 15.87
+}
