@@ -156,3 +156,4 @@ See `.env.example`:
 3. **Authentication Mode**: Built-in email/password authentication uses local SQLite + salted `scrypt` hashing + in-memory Bearer tokens for local/hackathon evaluation. Replace with an institutional OIDC/SSO or Firebase Auth provider for production multi-tenant deployment.
 4. **Browser SpeechSynthesis**: Audio narration and AAC speech rely on the user's browser Web Speech API (`window.speechSynthesis`), whose available voices vary by operating system and browser.
 # SignBridge
+# SignBridge
