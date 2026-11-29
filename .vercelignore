@@ -1,0 +1,17 @@
+node_modules
+dist
+.git
+.venv
+__pycache__
+/data
+gesture_recognition
+backend
+server
+server.ts
+.env
+.env.local
+.aistudio
+.antigravity
+.playwright-cli
+*.npz
+*.joblib
