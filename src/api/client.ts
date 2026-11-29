@@ -9,9 +9,35 @@ import type {
   TranscriptionStatusResponse,
   User,
 } from '../types';
+import {
+  STATIC_ACTIVITY_LOGS,
+  STATIC_HEALTH,
+  STATIC_SAMPLE_LECTURES,
+  STATIC_TRANSCRIPTS,
+  addLocalUploadedLecture,
+  getAllStaticLectures,
+  getStaticLecture,
+  getStaticVideoUrl,
+  removeStaticLecture,
+} from '../data/staticFallback';
 
 // Keep auth token strictly in JS memory (never localStorage or sessionStorage)
 let memoryAuthToken: string | null = null;
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
+export function staticIslSignImageUrl(
+  letter: string,
+  source: 'indian' | 'dataset_isl' = 'dataset_isl'
+): string {
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}isl_signs/${source}/${encodeURIComponent(letter.toUpperCase())}.jpg`;
+}
 
 export function setAuthToken(token: string | null): void {
   memoryAuthToken = token;
@@ -30,7 +56,7 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     ...init,
     headers: buildHeaders(
       init?.headers ? (init.headers as Record<string, string>) : undefined
@@ -39,15 +65,22 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
   const text = await res.text();
   let data: unknown = null;
+  let parseFailed = false;
   if (text) {
     try {
       data = JSON.parse(text);
     } catch {
-      data = { error: text };
+      parseFailed = true;
+      const looksLikeHtml = /^\s*<!doctype|^\s*<html/i.test(text);
+      data = {
+        error: looksLikeHtml
+          ? `Backend API unavailable (HTTP ${res.status}).`
+          : text,
+      };
     }
   }
 
-  if (!res.ok) {
+  if (!res.ok || parseFailed) {
     const errObj = data as { error?: string; detail?: string } | null;
     const message =
       errObj?.error || errObj?.detail || `Request failed with status ${res.status}`;
@@ -58,8 +91,12 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getHealth(): Promise<HealthResponse> {
-    return requestJson<HealthResponse>('/api/health');
+  async getHealth(): Promise<HealthResponse> {
+    try {
+      return await requestJson<HealthResponse>('/api/health');
+    } catch {
+      return STATIC_HEALTH;
+    }
   },
 
   signUp(payload: {
@@ -107,18 +144,31 @@ export const api = {
     });
   },
 
-  listLectures(): Promise<{ lectures: Lecture[] }> {
-    return requestJson('/api/lectures');
+  async listLectures(): Promise<{ lectures: Lecture[] }> {
+    try {
+      return await requestJson('/api/lectures');
+    } catch {
+      return { lectures: getAllStaticLectures() };
+    }
   },
 
-  getLecture(id: string): Promise<{ lecture: Lecture }> {
-    return requestJson(`/api/lectures/${encodeURIComponent(id)}`);
+  async getLecture(id: string): Promise<{ lecture: Lecture }> {
+    try {
+      return await requestJson(`/api/lectures/${encodeURIComponent(id)}`);
+    } catch {
+      return { lecture: getStaticLecture(id) };
+    }
   },
 
-  deleteLecture(id: string): Promise<{ ok: boolean; deletedId: string }> {
-    return requestJson(`/api/lectures/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
+  async deleteLecture(id: string): Promise<{ ok: boolean; deletedId: string }> {
+    try {
+      return await requestJson(`/api/lectures/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      removeStaticLecture(id);
+      return { ok: true, deletedId: id };
+    }
   },
 
   uploadLecture(
@@ -127,7 +177,7 @@ export const api = {
   ): Promise<{ lecture: Lecture }> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/lectures/upload', true);
+      xhr.open('POST', apiUrl('/api/lectures/upload'), true);
       if (memoryAuthToken) {
         xhr.setRequestHeader('Authorization', `Bearer ${memoryAuthToken}`);
       }
@@ -138,7 +188,17 @@ export const api = {
         }
       };
 
+      const fallbackToLocalBrowserUpload = () => {
+        const lecture = addLocalUploadedLecture(formData);
+        onProgress?.(100);
+        resolve({ lecture });
+      };
+
       xhr.onload = () => {
+        if (xhr.status === 404 || xhr.status === 405) {
+          fallbackToLocalBrowserUpload();
+          return;
+        }
         try {
           const parsed = JSON.parse(xhr.responseText || '{}') as {
             lecture?: Lecture;
@@ -160,6 +220,10 @@ export const api = {
       };
 
       xhr.onerror = () => {
+        if (!API_BASE) {
+          fallbackToLocalBrowserUpload();
+          return;
+        }
         reject(new Error('Network error during lecture upload.'));
       };
 
@@ -167,26 +231,64 @@ export const api = {
     });
   },
 
-  triggerTranscription(
+  async triggerTranscription(
     lectureId: string
   ): Promise<{ lectureId: string; status: string; message: string }> {
-    return requestJson(`/api/lectures/${encodeURIComponent(lectureId)}/transcribe`, {
-      method: 'POST',
-    });
+    try {
+      return await requestJson(`/api/lectures/${encodeURIComponent(lectureId)}/transcribe`, {
+        method: 'POST',
+      });
+    } catch {
+      return {
+        lectureId,
+        status: 'not_started',
+        message: 'Automatic Whisper transcription requires the local Express + Python backend.',
+      };
+    }
   },
 
-  getTranscriptionStatus(lectureId: string): Promise<TranscriptionStatusResponse> {
-    return requestJson(
-      `/api/lectures/${encodeURIComponent(lectureId)}/transcription/status`
-    );
+  async getTranscriptionStatus(lectureId: string): Promise<TranscriptionStatusResponse> {
+    try {
+      return await requestJson(
+        `/api/lectures/${encodeURIComponent(lectureId)}/transcription/status`
+      );
+    } catch {
+      const lecture = getStaticLecture(lectureId);
+      return {
+        lectureId: lecture.id,
+        status: lecture.transcriptionStatus,
+        captionSource: lecture.captionSource,
+        audioExtracted: lecture.audioExtracted,
+        audioDurationSeconds: lecture.durationSeconds || null,
+        whisperModel: lecture.whisperModel,
+        error: null,
+        segmentCount: lecture.segmentCount ?? 0,
+        updatedAt: lecture.updatedAt,
+      };
+    }
   },
 
-  getTranscription(lectureId: string): Promise<TranscriptionResponse> {
-    return requestJson(`/api/lectures/${encodeURIComponent(lectureId)}/transcription`);
+  async getTranscription(lectureId: string): Promise<TranscriptionResponse> {
+    try {
+      return await requestJson(`/api/lectures/${encodeURIComponent(lectureId)}/transcription`);
+    } catch {
+      const lecture = getStaticLecture(lectureId);
+      const segments = STATIC_TRANSCRIPTS[lecture.id] ?? [];
+      return {
+        lectureId: lecture.id,
+        status: lecture.transcriptionStatus,
+        captionSource: lecture.captionSource,
+        isSample: lecture.isSample,
+        whisperModel: lecture.whisperModel,
+        segments,
+      };
+    }
   },
 
   getVideoUrl(lectureId: string): string {
-    return `/api/lectures/${encodeURIComponent(lectureId)}/video`;
+    const localUrl = getStaticVideoUrl(lectureId);
+    if (localUrl) return localUrl;
+    return apiUrl(`/api/lectures/${encodeURIComponent(lectureId)}/video`);
   },
 
   requestAiAssist(
@@ -200,8 +302,12 @@ export const api = {
     });
   },
 
-  getActivity(): Promise<{ activities: ActivityLog[] }> {
-    return requestJson('/api/activity');
+  async getActivity(): Promise<{ activities: ActivityLog[] }> {
+    try {
+      return await requestJson('/api/activity');
+    } catch {
+      return { activities: STATIC_ACTIVITY_LOGS };
+    }
   },
 
   getIslSequences(): Promise<{

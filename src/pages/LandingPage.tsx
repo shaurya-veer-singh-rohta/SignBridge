@@ -119,7 +119,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             aria-label="SignBridge Home"
           >
             <img
-              src="/signbridge-logo.jpg"
+              src={`${import.meta.env.BASE_URL}signbridge-logo.jpg`}
               alt="SignBridge"
               className="h-8 sm:h-9 w-auto object-contain rounded-md"
             />
@@ -834,7 +834,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div className="space-y-3">
               <img
-                src="/signbridge-logo.jpg"
+                src={`${import.meta.env.BASE_URL}signbridge-logo.jpg`}
                 alt="SignBridge"
                 className="h-9 w-auto object-contain rounded-md"
               />

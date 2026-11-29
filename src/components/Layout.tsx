@@ -92,13 +92,13 @@ export function Layout({
           >
             {collapsed ? (
               <img
-                src="/signbridge-logo.jpg"
+                src={`${import.meta.env.BASE_URL}signbridge-logo.jpg`}
                 alt="SignBridge"
                 className="w-8 h-8 object-cover object-left rounded-lg shrink-0"
               />
             ) : (
               <img
-                src="/signbridge-logo.jpg"
+                src={`${import.meta.env.BASE_URL}signbridge-logo.jpg`}
                 alt="SignBridge"
                 className="h-8 w-auto object-contain rounded-md"
               />
@@ -211,7 +211,7 @@ export function Layout({
           aria-label="SignBridge Home"
         >
           <img
-            src="/signbridge-logo.jpg"
+            src={`${import.meta.env.BASE_URL}signbridge-logo.jpg`}
             alt="SignBridge"
             className="h-7 w-auto object-contain rounded-md"
           />

@@ -17,13 +17,28 @@ interface RouteState {
   lectureId: string | null;
 }
 
+const BASE_PREFIX = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+
+function stripBase(pathname: string): string {
+  if (BASE_PREFIX && BASE_PREFIX !== '/' && pathname.startsWith(BASE_PREFIX)) {
+    const stripped = pathname.slice(BASE_PREFIX.length);
+    return stripped.startsWith('/') ? stripped : `/${stripped}`;
+  }
+  return pathname;
+}
+
+function withBase(appPath: string): string {
+  if (!BASE_PREFIX || BASE_PREFIX === '/') return appPath;
+  return `${BASE_PREFIX}${appPath === '/' ? '/' : appPath}`;
+}
+
 function parseLocation(): RouteState {
   const params = new URLSearchParams(window.location.search);
   if (params.get('autostart') === '1') {
     return { route: 'dashboard', lectureId: null };
   }
 
-  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+  const pathname = stripBase(window.location.pathname).replace(/\/+$/, '') || '/';
   if (pathname === '/') return { route: 'landing', lectureId: null };
   if (pathname === '/auth') return { route: 'auth', lectureId: null };
   if (pathname === '/dashboard') return { route: 'dashboard', lectureId: null };
@@ -43,25 +58,25 @@ function parseLocation(): RouteState {
 function routeToPath(route: AppRoute, lectureId?: string): string {
   switch (route) {
     case 'landing':
-      return '/';
+      return withBase('/');
     case 'auth':
-      return '/auth';
+      return withBase('/auth');
     case 'dashboard':
-      return '/dashboard';
+      return withBase('/dashboard');
     case 'upload':
-      return '/upload';
+      return withBase('/upload');
     case 'library':
-      return '/library';
+      return withBase('/library');
     case 'gesture':
-      return '/gesture';
+      return withBase('/gesture');
     case 'text-to-sign':
-      return '/text-to-sign';
+      return withBase('/text-to-sign');
     case 'settings':
-      return '/settings';
+      return withBase('/settings');
     case 'about':
-      return '/about';
+      return withBase('/about');
     case 'lecture':
-      return lectureId ? `/lecture/${encodeURIComponent(lectureId)}` : '/library';
+      return withBase(lectureId ? `/lecture/${encodeURIComponent(lectureId)}` : '/library');
   }
 }
 

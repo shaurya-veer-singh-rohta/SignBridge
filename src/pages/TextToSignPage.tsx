@@ -13,6 +13,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { apiUrl, staticIslSignImageUrl } from '../api/client';
 
 interface WordEntry {
   wordIndex: number;
@@ -519,7 +520,13 @@ export function TextToSignPage() {
                 {/* Single Individual ISL Hand Sign Photograph */}
                 <div className="w-64 h-64 sm:w-72 sm:h-72 rounded-2xl border sb-border bg-[#08090C] overflow-hidden flex items-center justify-center shadow-sm">
                   <img
-                    src={`/api/isl/sign-image/${currentSlot.letter}?source=${signSource}`}
+                    src={apiUrl(`/api/isl/sign-image/${currentSlot.letter}?source=${signSource}`)}
+                    onError={(e) => {
+                      const fallback = staticIslSignImageUrl(currentSlot.letter, signSource);
+                      if (!e.currentTarget.src.endsWith(fallback)) {
+                        e.currentTarget.src = fallback;
+                      }
+                    }}
                     alt={`ISL hand sign for ${currentSlot.letter.toUpperCase()} in word ${activeWord.displayWord}`}
                     className="w-full h-full object-cover"
                   />

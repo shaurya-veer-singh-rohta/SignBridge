@@ -2,8 +2,10 @@ node_modules/
 dist/
 .env
 .env.local
-data/
+/data/
 .playwright-cli/
 .venv/
 __pycache__/
 *.pyc
+*.npz
+.vercel

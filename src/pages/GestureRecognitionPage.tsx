@@ -10,6 +10,13 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { apiUrl, staticIslSignImageUrl } from '../api/client';
+import {
+  initBrowserGestureEngine,
+  runBrowserGestureInference,
+  type LandmarkMlpModel,
+} from '../utils/browserGesture';
+import type { HandLandmarker } from '@mediapipe/tasks-vision';
 
 interface PredictionTopItem {
   gesture: string;
@@ -96,22 +103,47 @@ export function GestureRecognitionPage() {
     thresholdRef.current = confidenceThreshold;
   }, [confidenceThreshold]);
 
+  const browserModeRef = useRef(false);
+  const browserEngineRef = useRef<{ landmarker: HandLandmarker; mlp: LandmarkMlpModel } | null>(
+    null
+  );
+  const roiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
   useEffect(() => {
     let active = true;
-    fetch('/api/gesture/info')
-      .then((r) => r.json())
+    fetch(apiUrl('/api/gesture/info'))
+      .then((r) => {
+        if (!r.ok) throw new Error('Backend unavailable');
+        return r.json();
+      })
       .then((data: ModelInfo) => {
-        if (active) {
+        if (active && data.ready) {
+          browserModeRef.current = false;
           setModelInfo(data);
           if (data.classes) classesRef.current = data.classes;
+        } else {
+          throw new Error('Backend model not ready');
         }
       })
-      .catch(() => {
-        if (active) {
+      .catch(async () => {
+        try {
+          const engine = await initBrowserGestureEngine(import.meta.env.BASE_URL || '/');
+          if (!active) return;
+          browserModeRef.current = true;
+          browserEngineRef.current = engine;
+          classesRef.current = engine.mlp.classes;
           setModelInfo({
-            ready: false,
-            error: 'Unable to reach SignBridge gesture recognition backend.',
+            ready: true,
+            num_classes: engine.mlp.classes.length,
+            classes: engine.mlp.classes,
           });
+        } catch {
+          if (active) {
+            setModelInfo({
+              ready: false,
+              error: 'Unable to initialize ISL gesture recognition model.',
+            });
+          }
         }
       });
     return () => {
@@ -241,46 +273,69 @@ export function GestureRecognitionPage() {
     }
     inFlightRef.current = true;
     try {
-      if (!captureCanvasRef.current) {
-        captureCanvasRef.current = document.createElement('canvas');
-      }
-      const canvas = captureCanvasRef.current;
-      const targetW = Math.min(video.videoWidth, 480);
-      const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW);
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      let data: GesturePrediction;
 
-      ctx.save();
-      if (mirrorRef.current) {
-        ctx.translate(canvas.width, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      ctx.restore();
+      if (browserModeRef.current && browserEngineRef.current) {
+        if (!roiCanvasRef.current) {
+          roiCanvasRef.current = document.createElement('canvas');
+        }
+        const browserPred = runBrowserGestureInference(
+          browserEngineRef.current.landmarker,
+          browserEngineRef.current.mlp,
+          video,
+          roiCanvasRef.current
+        );
+        const guideSide = Math.round(Math.min(video.videoWidth, video.videoHeight) * 0.72);
+        const gx = Math.round((video.videoWidth - guideSide) / 2);
+        const gy = Math.round((video.videoHeight - guideSide) / 2);
+        data = {
+          ...browserPred,
+          top3: browserPred.top_k,
+          guide_bbox: [gx, gy, guideSide, guideSide],
+        };
+      } else {
+        if (!captureCanvasRef.current) {
+          captureCanvasRef.current = document.createElement('canvas');
+        }
+        const canvas = captureCanvasRef.current;
+        const targetW = Math.min(video.videoWidth, 480);
+        const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW);
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-      const res = await fetch('/api/gesture/predict', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: dataUrl, preview: true }),
-      });
-      const data = (await res.json()) as GesturePrediction & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Gesture prediction failed.');
-      }
+        ctx.save();
+        if (mirrorRef.current) {
+          ctx.translate(canvas.width, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
 
-      const scaleX = video.videoWidth / targetW;
-      const scaleY = video.videoHeight / targetH;
-      const scaleBox = (b: [number, number, number, number]): [number, number, number, number] => [
-        Math.round(b[0] * scaleX),
-        Math.round(b[1] * scaleY),
-        Math.round(b[2] * scaleX),
-        Math.round(b[3] * scaleY),
-      ];
-      data.bbox = scaleBox(data.bbox);
-      data.guide_bbox = scaleBox(data.guide_bbox);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        const res = await fetch(apiUrl('/api/gesture/predict'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: dataUrl, preview: true }),
+        });
+        const apiData = (await res.json()) as GesturePrediction & { error?: string };
+        if (!res.ok) {
+          throw new Error(apiData.error || 'Gesture prediction failed.');
+        }
+
+        const scaleX = video.videoWidth / targetW;
+        const scaleY = video.videoHeight / targetH;
+        const scaleBox = (b: [number, number, number, number]): [number, number, number, number] => [
+          Math.round(b[0] * scaleX),
+          Math.round(b[1] * scaleY),
+          Math.round(b[2] * scaleX),
+          Math.round(b[3] * scaleY),
+        ];
+        apiData.bbox = scaleBox(apiData.bbox);
+        apiData.guide_bbox = scaleBox(apiData.guide_bbox);
+        data = apiData;
+      }
 
       // Strong EMA smoothing (alpha = 0.25) + hysteresis to keep predictions rock-steady
       let smoothedText = data.english_text;
@@ -597,7 +652,13 @@ export function GestureRecognitionPage() {
             >
               {prediction?.hand_detected && prediction.gesture ? (
                 <img
-                  src={`/api/isl/sign-image/${prediction.gesture}`}
+                  src={apiUrl(`/api/isl/sign-image/${prediction.gesture}`)}
+                  onError={(e) => {
+                    const fallback = staticIslSignImageUrl(prediction.gesture, 'dataset_isl');
+                    if (!e.currentTarget.src.endsWith(fallback)) {
+                      e.currentTarget.src = fallback;
+                    }
+                  }}
                   alt={`Dataset reference sign for ${prediction.english_text}`}
                   className="w-full h-full object-cover"
                 />

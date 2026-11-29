@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Hand } from 'lucide-react';
 import type { TranscriptSegment } from '../types';
+import { apiUrl, staticIslSignImageUrl } from '../api/client';
 
 interface IslSignPicturePanelProps {
   activeSegment: TranscriptSegment | null;
@@ -147,7 +148,13 @@ export function IslSignPicturePanel({
             <div className="flex flex-col items-center space-y-2">
               <div className="w-52 h-52 sm:w-56 sm:h-56 rounded-xl border sb-border bg-[#08090C] overflow-hidden flex items-center justify-center shadow-sm">
                 <img
-                  src={`/api/isl/sign-image/${currentSlot.letter}`}
+                  src={apiUrl(`/api/isl/sign-image/${currentSlot.letter}`)}
+                  onError={(e) => {
+                    const fallback = staticIslSignImageUrl(currentSlot.letter, 'dataset_isl');
+                    if (e.currentTarget.src !== window.location.origin + fallback && !e.currentTarget.src.endsWith(fallback)) {
+                      e.currentTarget.src = fallback;
+                    }
+                  }}
                   alt={`ISL hand sign for letter ${currentSlot.letter.toUpperCase()} in word ${currentSlot.word}`}
                   className="w-full h-full object-cover"
                 />
