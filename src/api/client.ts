@@ -310,7 +310,7 @@ export const api = {
     }
   },
 
-  getIslSequences(): Promise<{
+  async getIslSequences(): Promise<{
     policy: {
       currentVersion: string;
       supportedLanguages: string[];
@@ -320,6 +320,19 @@ export const api = {
     };
     sequences: IslSequence[];
   }> {
-    return requestJson('/api/isl/sequences');
+    try {
+      return await requestJson('/api/isl/sequences');
+    } catch {
+      return {
+        policy: {
+          currentVersion: 'v1',
+          supportedLanguages: ['ISL'],
+          plannedV2Languages: ['ASL', 'BSL'],
+          unavailableMessage: 'ISL sequence unavailable.',
+          prototypeNotice: 'Indian Sign Language (ISL) v1 static mode.',
+        },
+        sequences: [],
+      };
+    }
   },
 };
