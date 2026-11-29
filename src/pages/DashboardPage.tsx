@@ -230,7 +230,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('settings')}
-                className="text-xs font-semibold text-[#9DB5FF] hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-[#9DB5FF] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
               >
                 <Sliders className="w-3.5 h-3.5" aria-hidden />
                 All Settings

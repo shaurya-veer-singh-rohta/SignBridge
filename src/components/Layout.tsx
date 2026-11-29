@@ -79,7 +79,7 @@ export function Layout({
       {/* Desktop Sidebar */}
       <aside
         aria-label="Primary navigation"
-        className={`hidden lg:flex flex-col shrink-0 bg-[#101116] border-r border-white/10 transition-all duration-200 ${
+        className={`hidden lg:flex flex-col shrink-0 lg:sticky lg:top-0 lg:h-screen bg-[#101116] border-r border-white/10 transition-all duration-200 ${
           collapsed ? 'w-[76px]' : 'w-[264px]'
         }`}
       >

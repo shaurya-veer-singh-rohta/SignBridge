@@ -54,6 +54,10 @@ body {
   color: var(--sb-ink);
 }
 
+*, *::before, *::after {
+  border-color: var(--sb-border);
+}
+
 h1, h2, h3, h4, .font-display {
   font-family: var(--sb-font-display);
   letter-spacing: -0.02em;
@@ -97,6 +101,10 @@ html[data-high-contrast="true"] {
 html[data-high-contrast="true"] body {
   background-color: var(--sb-bg);
   color: var(--sb-ink);
+}
+
+*, *::before, *::after {
+  border-color: var(--sb-border);
 }
 
 html[data-high-contrast="true"] .sb-surface,
